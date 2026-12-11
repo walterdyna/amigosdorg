@@ -161,13 +161,14 @@
             let r;
             if (acao === 'excluir') {
                 if (!confirm('Excluir este programa do banco?')) return;
-                r = await sb.from('programas').delete().eq('id', id);
+                r = await sb.from('programas').delete().eq('id', id).select('id');
             } else {
                 if (acao === 'publicar') dados.publicado = true;
                 if (acao === 'ocultar') dados.publicado = false;
-                r = await sb.from('programas').update(dados).eq('id', id);
+                r = await sb.from('programas').update(dados).eq('id', id).select('id');
             }
             if (r.error) return aviso('Erro: ' + r.error.message, true);
+            if (!r.data || r.data.length === 0) return aviso('Nada foi alterado: este usuário não tem permissão.', true);
             aviso('Feito.');
             carregar();
         });
