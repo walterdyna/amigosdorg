@@ -1,0 +1,1 @@
+alter table programas add column if not exists capa_url text;

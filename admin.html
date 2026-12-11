@@ -73,7 +73,7 @@
         const sb = createClient('https://rpyujumybgzsnyaelioq.supabase.co', 'sb_publishable_Zf1JUhMhM66ioM6UB_h0Jg_oPiRSrTG');
         const $ = (id) => document.getElementById(id);
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        const campos = [['nome', 'Nome'], ['versao', 'Versão'], ['categoria', 'Categoria'], ['autor', 'Autor'], ['link_oficial', 'Página oficial (link)']];
+        const campos = [['nome', 'Nome'], ['versao', 'Versão'], ['categoria', 'Categoria'], ['autor', 'Autor'], ['link_oficial', 'Página oficial (link)'], ['capa_url', 'Capa (link da imagem)']];
         const redirect = location.origin + '/admin.html';
 
         function aviso(t, erro) { const m = $('msg'); m.textContent = t || ''; m.className = erro ? 'erro' : ''; }
