@@ -16,6 +16,11 @@ module.exports = async (req, res) => {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
 
   // Ativar o bot: abrir /api/telegram?setup=SEGREDO uma vez no navegador
+  if (req.method === 'GET' && secret && req.query.info === secret) {
+    const eu = await tg('getMe', {});
+    const hook = await tg('getWebhookInfo', {});
+    return res.status(200).json({ bot_ok: eu.ok, bot: eu.result && eu.result.username, erro: eu.description, webhook: hook.result });
+  }
   if (req.method === 'GET') {
     if (!secret || req.query.setup !== secret) return res.status(403).send('negado');
     const out = await tg('setWebhook', {
