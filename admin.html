@@ -17,7 +17,11 @@
         button { padding: 9px 16px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: #fff; font-weight: 600; cursor: pointer; }
         button.ok { background: var(--accent); border-color: var(--accent); }
         button.perigo { color: #ff6b6b; }
+        button.link { border: 0; padding: 4px 0; color: #8bd18b; font-weight: 400; text-decoration: underline; }
         .login { max-width: 360px; display: grid; gap: 12px; }
+        .links { display: flex; justify-content: space-between; }
+        .topo { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .topo span { flex: 1; font-size: 13px; color: var(--muted); }
         .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
         .linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
         .acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
@@ -30,16 +34,30 @@
 </head>
 <body>
     <h1>Admin <span>AmigosDoRGH</span></h1>
-    <div id="msg"></div>
+    <div id="msg" role="status"></div>
 
     <div id="telaLogin" class="login">
         <div><label for="email">E-mail</label><input id="email" type="email" autocomplete="username"></div>
-        <div><label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password"></div>
+        <div><label for="senha">Senha (mínimo 6 caracteres)</label><input id="senha" type="password" autocomplete="current-password"></div>
         <button class="ok" id="btnEntrar">Entrar</button>
+        <div class="links">
+            <button class="link" id="btnEsqueci">Esqueci a senha</button>
+            <button class="link" id="btnCriar">Criar conta</button>
+        </div>
+    </div>
+
+    <div id="telaNova" class="login" hidden>
+        <div><label for="novaSenha">Nova senha (mínimo 6 caracteres)</label><input id="novaSenha" type="password" autocomplete="new-password"></div>
+        <button class="ok" id="btnNova">Salvar nova senha</button>
+        <button class="link" id="btnVoltar">Voltar</button>
     </div>
 
     <div id="telaAdmin" hidden>
-        <button id="btnSair">Sair</button>
+        <div class="topo">
+            <span id="quem"></span>
+            <button id="btnTrocar">Trocar senha</button>
+            <button id="btnSair">Sair</button>
+        </div>
         <h2>Rascunhos (ainda escondidos do site)</h2>
         <div id="rascunhos"></div>
         <h2>Publicados</h2>
@@ -49,18 +67,25 @@
     <script type="module">
         import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
 
+        // Precisa ser lido antes do supabase-js limpar o endereço
+        let recuperando = location.hash.includes('type=recovery');
+
         const sb = createClient('https://rpyujumybgzsnyaelioq.supabase.co', 'sb_publishable_Zf1JUhMhM66ioM6UB_h0Jg_oPiRSrTG');
         const $ = (id) => document.getElementById(id);
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const campos = [['nome', 'Nome'], ['versao', 'Versão'], ['categoria', 'Categoria'], ['autor', 'Autor'], ['link_oficial', 'Página oficial (link)']];
+        const redirect = location.origin + '/admin.html';
 
         function aviso(t, erro) { const m = $('msg'); m.textContent = t || ''; m.className = erro ? 'erro' : ''; }
+        function tela(nome) { ['Login', 'Nova', 'Admin'].forEach(n => { $('tela' + n).hidden = n !== nome; }); }
 
         async function mostrar() {
             const { data: { session } } = await sb.auth.getSession();
-            $('telaLogin').hidden = !!session;
-            $('telaAdmin').hidden = !session;
-            if (session) carregar();
+            if (!session) return tela('Login');
+            if (recuperando) { aviso('Defina a sua nova senha.'); return tela('Nova'); }
+            $('quem').textContent = 'Logado como ' + session.user.email;
+            tela('Admin');
+            carregar();
         }
 
         $('btnEntrar').addEventListener('click', async () => {
@@ -69,7 +94,39 @@
             if (error) return aviso('Não foi possível entrar: ' + error.message, true);
             mostrar();
         });
-        $('btnSair').addEventListener('click', async () => { await sb.auth.signOut(); mostrar(); });
+
+        $('btnEsqueci').addEventListener('click', async () => {
+            const email = $('email').value.trim();
+            if (!email) return aviso('Digite o e-mail primeiro.', true);
+            const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirect });
+            if (error) return aviso('Erro: ' + error.message, true);
+            aviso('Se esse e-mail tiver conta, o link para trocar a senha foi enviado. Confira também o spam.');
+        });
+
+        $('btnCriar').addEventListener('click', async () => {
+            const email = $('email').value.trim();
+            const senha = $('senha').value;
+            if (!email || senha.length < 6) return aviso('Informe o e-mail e uma senha de pelo menos 6 caracteres.', true);
+            const { error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: redirect } });
+            if (error) return aviso('Erro: ' + error.message, true);
+            aviso('Enviamos um link de confirmação para o e-mail. Clique nele para ativar a conta.');
+        });
+
+        $('btnNova').addEventListener('click', async () => {
+            const nova = $('novaSenha').value;
+            if (nova.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.', true);
+            const { error } = await sb.auth.updateUser({ password: nova });
+            if (error) return aviso('Erro: ' + error.message, true);
+            $('novaSenha').value = '';
+            recuperando = false;
+            history.replaceState(null, '', location.pathname);
+            aviso('Senha alterada.');
+            mostrar();
+        });
+
+        $('btnTrocar').addEventListener('click', () => { aviso(''); tela('Nova'); });
+        $('btnVoltar').addEventListener('click', () => { recuperando = false; aviso(''); mostrar(); });
+        $('btnSair').addEventListener('click', async () => { await sb.auth.signOut(); aviso(''); mostrar(); });
 
         async function carregar() {
             const { data, error } = await sb.from('programas').select('*').order('id', { ascending: false });
