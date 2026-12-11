@@ -34,8 +34,16 @@ module.exports = async (req, res) => {
   if (req.headers['x-telegram-bot-api-secret-token'] !== secret) return res.status(403).end();
 
   const msg = req.body && req.body.message;
+  console.log('update', msg && msg.from && msg.from.id, msg && msg.chat && msg.chat.id, !!(msg && msg.document));
+  if (msg && msg.text === '/id') {
+    await responder(msg, 'Seu ID: ' + msg.from.id);
+    return res.status(200).end();
+  }
   if (!msg || !msg.document) return res.status(200).end();
-  if (String(msg.from.id) !== process.env.TELEGRAM_OWNER_ID) return res.status(200).end();
+  if (String(msg.from.id) !== process.env.TELEGRAM_OWNER_ID) {
+    await responder(msg, 'Arquivo ignorado: o ID ' + msg.from.id + ' nao esta autorizado.');
+    return res.status(200).end();
+  }
 
   try {
     const doc = msg.document;
