@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Admin - AmigosDoRGH</title>
+    <style>
+        :root { --bg: #0f0f13; --card: #1a1a20; --line: #27272a; --muted: #a1a1aa; --accent: #107c10; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body { background: var(--bg); color: #fff; padding: 24px; max-width: 900px; margin: 0 auto; }
+        h1 { font-size: 22px; margin-bottom: 16px; } h1 span { color: var(--accent); }
+        h2 { font-size: 16px; color: var(--muted); margin: 24px 0 10px; }
+        input, textarea { width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line); background: #0f0f13; color: #fff; font-size: 14px; }
+        textarea { min-height: 70px; resize: vertical; }
+        label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+        button { padding: 9px 16px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: #fff; font-weight: 600; cursor: pointer; }
+        button.ok { background: var(--accent); border-color: var(--accent); }
+        button.perigo { color: #ff6b6b; }
+        .login { max-width: 360px; display: grid; gap: 12px; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+        .linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
+        .acoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+        .info { font-size: 12px; color: var(--muted); margin-bottom: 10px; word-break: break-all; }
+        #msg { margin: 12px 0; font-size: 14px; color: #8bd18b; min-height: 20px; }
+        #msg.erro { color: #ff6b6b; }
+        [hidden] { display: none !important; }
+        button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    </style>
+</head>
+<body>
+    <h1>Admin <span>AmigosDoRGH</span></h1>
+    <div id="msg"></div>
+
+    <div id="telaLogin" class="login">
+        <div><label for="email">E-mail</label><input id="email" type="email" autocomplete="username"></div>
+        <div><label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password"></div>
+        <button class="ok" id="btnEntrar">Entrar</button>
+    </div>
+
+    <div id="telaAdmin" hidden>
+        <button id="btnSair">Sair</button>
+        <h2>Rascunhos (ainda escondidos do site)</h2>
+        <div id="rascunhos"></div>
+        <h2>Publicados</h2>
+        <div id="publicados"></div>
+    </div>
+
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm'
+
+        const sb = createClient('https://rpyujumybgzsnyaelioq.supabase.co', 'sb_publishable_Zf1JUhMhM66ioM6UB_h0Jg_oPiRSrTG');
+        const $ = (id) => document.getElementById(id);
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const campos = [['nome', 'Nome'], ['versao', 'Versão'], ['categoria', 'Categoria'], ['autor', 'Autor'], ['link_oficial', 'Página oficial (link)']];
+
+        function aviso(t, erro) { const m = $('msg'); m.textContent = t || ''; m.className = erro ? 'erro' : ''; }
+
+        async function mostrar() {
+            const { data: { session } } = await sb.auth.getSession();
+            $('telaLogin').hidden = !!session;
+            $('telaAdmin').hidden = !session;
+            if (session) carregar();
+        }
+
+        $('btnEntrar').addEventListener('click', async () => {
+            aviso('');
+            const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value });
+            if (error) return aviso('Não foi possível entrar: ' + error.message, true);
+            mostrar();
+        });
+        $('btnSair').addEventListener('click', async () => { await sb.auth.signOut(); mostrar(); });
+
+        async function carregar() {
+            const { data, error } = await sb.from('programas').select('*').order('id', { ascending: false });
+            if (error) return aviso('Erro ao carregar: ' + error.message, true);
+            $('rascunhos').innerHTML = data.filter(p => !p.publicado).map(card).join('') || '<p class="info">Nenhum rascunho.</p>';
+            $('publicados').innerHTML = data.filter(p => p.publicado).map(card).join('') || '<p class="info">Nada publicado.</p>';
+        }
+
+        function card(p) {
+            const inputs = campos.map(([k, rot]) => `<div><label>${rot}</label><input data-campo="${k}" value="${esc(p[k])}"></div>`).join('');
+            const tam = p.tamanho ? ` · ${(p.tamanho / 1048576).toFixed(1)} MB` : '';
+            return `<div class="card" data-id="${p.id}">
+                <p class="info">#${p.id}${tam}${p.arquivo_path ? ' · ' + esc(p.arquivo_path) : ' · sem arquivo no Storage'}</p>
+                <div class="linha">${inputs}</div>
+                <label>Descrição</label><textarea data-campo="descricao">${esc(p.descricao)}</textarea>
+                <div class="acoes">
+                    <button data-acao="salvar">Salvar</button>
+                    ${p.publicado ? '<button data-acao="ocultar">Ocultar do site</button>' : '<button class="ok" data-acao="publicar">Publicar</button>'}
+                    <button class="perigo" data-acao="excluir">Excluir</button>
+                </div></div>`;
+        }
+
+        document.addEventListener('click', async (e) => {
+            const btn = e.target.closest('[data-acao]');
+            if (!btn) return;
+            const cardEl = btn.closest('.card');
+            const id = Number(cardEl.dataset.id);
+            const dados = {};
+            cardEl.querySelectorAll('[data-campo]').forEach(i => { dados[i.dataset.campo] = i.value.trim() || null; });
+            if (!dados.nome) return aviso('O nome não pode ficar vazio.', true);
+            const acao = btn.dataset.acao;
+            let r;
+            if (acao === 'excluir') {
+                if (!confirm('Excluir este programa do banco?')) return;
+                r = await sb.from('programas').delete().eq('id', id);
+            } else {
+                if (acao === 'publicar') dados.publicado = true;
+                if (acao === 'ocultar') dados.publicado = false;
+                r = await sb.from('programas').update(dados).eq('id', id);
+            }
+            if (r.error) return aviso('Erro: ' + r.error.message, true);
+            aviso('Feito.');
+            carregar();
+        });
+
+        mostrar();
+    </script>
+</body>
+</html>
